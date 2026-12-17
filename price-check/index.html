@@ -80,7 +80,8 @@ Welcome home</textarea>
  </section>
  <section class="card">
   <div class="two"><div><label for="thk">Acrylic thickness</label><select id="thk"></select></div><div><label for="col">Colour</label><select id="col"></select></div></div>
-  <div class="two"><div><label for="len">Length (cm)</label><input id="len" type="number" inputmode="decimal" min="5" max="240" value="60"></div><div><label for="brd">Breadth (cm)</label><input id="brd" type="number" inputmode="decimal" min="5" max="240" value="45"></div></div>
+  <div class="two"><div><label for="len">Length (cm)</label><input id="len" type="number" inputmode="decimal" min="10" max="244" value="60"></div><div><label for="brd">Breadth (cm)</label><input id="brd" type="number" inputmode="decimal" min="10" max="244" value="45"></div></div>
+  <p class="note" id="sizeNote">Maximum 244 × 122 cm (one 8 × 4 ft sheet). Minimum 10 cm.</p>
   <label class="chk"><input type="checkbox" id="keep" checked> Keep the design's shape (breadth follows length)</label>
   <label for="qty">Quantity</label><input id="qty" type="number" inputmode="numeric" min="1" value="1">
   <div class="badge" id="badge"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg><div><div class="s">Design complexity, set from your design</div><b id="tierName">—</b></div></div>
@@ -327,6 +328,14 @@ $('thk').innerHTML=['1','2','3','4'].map(t=>'<option value="'+t+'">'+t+' mm</opt
 $('col').innerHTML=Object.keys(ROWS).map(c=>'<option>'+c+'</option>').join('');
 function syncThk(){const ok=ROWS[$('col').value];[...$('thk').options].forEach(o=>o.disabled=!ok[o.value]);if(!ok[$('thk').value])$('thk').value=ok[3]?'3':ok[2]?'2':Object.keys(ok)[0];[...$('thk').options].forEach(o=>o.textContent=o.value+' mm'+(o.value==='1'?' (self-adhesive)':'')+(o.disabled?' – not in '+$('col').value:''))}
 const tierIdx=s=>CUT.filter(c=>s>=c).length;
+const MAXL=244,MAXS=122,MINS=10;
+// keep the size inside one sheet; returns true when it had to shrink
+function limit(){let L=+$('len').value||0,B=+$('brd').value||0,cut=false;
+  const big=Math.max(L,B),small=Math.min(L,B);let s=1;if(big>MAXL)s=Math.min(s,MAXL/big);if(small>MAXS)s=Math.min(s,MAXS/small);
+  if(s<1){cut=true;if($('keep').checked){L=Math.floor(L*s);B=Math.floor(B*s)}else if(L>=B){L=Math.min(L,MAXL);B=Math.min(B,MAXS)}else{B=Math.min(B,MAXL);L=Math.min(L,MAXS)}}
+  if(L&&L<MINS){L=MINS;cut=true}if(B&&B<MINS){B=MINS;cut=true}
+  $('len').value=L;$('brd').value=B;return cut}
+let shrunk=false;
 function fitB(){if($('keep').checked){$('brd').value=Math.max(1,Math.round(($('len').value||0)/ar))}}
 function fitL(){if($('keep').checked){$('len').value=Math.max(1,Math.round(($('brd').value||0)*ar))}}
 function analyzeImg(img,w,h,o){const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
@@ -334,7 +343,7 @@ function analyzeImg(img,w,h,o){const cv=document.createElement('canvas'),cx=cv.g
   try{return czAnalyze(img,w,h,draw,o)}catch(e){return {error:1}}}
 function showPic(url){$('pic').src=url;$('pic').classList.remove('hide');$('empty').classList.add('hide');view='pic';paintSil()}
 // uploaded picture or typed name plate: read it now
-function show(url,img,w,h){A=analyzeImg(img,w,h,{});if(A.error)A=null;else{ar=A.aspect;fitB()}item=null;
+function show(url,img,w,h){A=analyzeImg(img,w,h,{});if(A.error)A=null;else{ar=A.aspect;fitB();shrunk=limit()}item=null;
   showPic(url);$('viewBtn').classList.toggle('hide',!A);calc()}
 function loadUrl(url){const img=new Image();img.onload=()=>show(url,img,img.naturalWidth,img.naturalHeight);img.onerror=()=>{A=null;calc(true)};img.src=url}
 // catalogue design: graded in advance
@@ -343,7 +352,7 @@ function pickCat(id,keepGroup){const d=CAT.find(x=>x[0]===String(id).toLowerCase
   document.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('on',b.dataset.c===d[0]));
   const sel=document.querySelector('[data-c].on'),g=$('catGrid');if(sel&&!keepGroup)g.scrollTop=sel.offsetTop-g.offsetTop-4;
   try{history.replaceState(null,'','#'+d[0])}catch(e){}
-  A={score:d[4],photo:false,fine:0,aspect:d[3],mask:null};ar=d[3];fitB();
+  A={score:d[4],photo:false,fine:0,aspect:d[3],mask:null};ar=d[3];fitB();shrunk=limit();
   $('picName').textContent=d[1];showPic(d[5]);$('viewBtn').classList.toggle('hide',!d[6]);calc();return true}
 function paintSil(){const c=$('sil');
   if(!A||view!=='sil'){c.classList.add('hide');if(!$('empty').classList.contains('hide'))$('pic').classList.add('hide');else $('pic').classList.remove('hide');$('viewBtn').textContent='Show what we cut';return}
@@ -378,7 +387,7 @@ function calc(failed){
   $('totalNote').textContent=(sure?'incl. GST':'incl. GST, for making only. Any design cost will be discussed with you')+(n>1?' · total for '+n+' pieces':'');
   const w=[];
   if(!sure)w.push('We could not judge the design detail from this picture (it looks like a photo). The price above is for making only. Any additional design cost will be discussed with you before you pay.');
-  if(Math.max(L,B)>244||Math.min(L,B)>122)w.push('Bigger than one 8 × 4 ft sheet. Needs joining: we will confirm.');
+  if(shrunk)w.push('The most we can price here is 244 × 122 cm (one 8 × 4 ft sheet), so we set the size to '+L+' × '+B+' cm. For larger sizes, WhatsApp us on +91 76766 41617.');
   if(!$('keep').checked&&Math.abs(L/B-ar)/ar>0.05)w.push('Length and breadth do not match the design’s shape. We will confirm the layout.');
   $('warns').innerHTML=w.map(s=>'<div class="warn">'+s+'</div>').join('');
   const what=mode==='text'?'Name plate / quote: "'+$('txt').value.replace(/\n/g,' / ')+'" in '+FONTS[+$('font').value][0]+($('frame').checked?' (plate)':' (letters)'):mode==='up'?'My own design (I will send the picture here)':cur;
@@ -398,8 +407,10 @@ $('up').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>loadUrl(rd.result);rd.readAsDataURL(f)});
 $('viewBtn').addEventListener('click',()=>{view=view==='pic'?'sil':'pic';paintSil()});
 $('col').addEventListener('change',()=>{syncThk();calc()});$('thk').addEventListener('change',calc);
-$('len').addEventListener('input',()=>{fitB();calc()});$('brd').addEventListener('input',()=>{fitL();calc()});
-$('keep').addEventListener('change',()=>{fitB();calc()});$('qty').addEventListener('input',calc);
+const sz=f=>()=>{f();shrunk=limit();calc()};
+$('len').addEventListener('change',sz(fitB));$('brd').addEventListener('change',sz(fitL));
+$('len').addEventListener('input',()=>{if(+$('len').value>=MINS){fitB();shrunk=false;calc()}});$('brd').addEventListener('input',()=>{if(+$('brd').value>=MINS){fitL();shrunk=false;calc()}});
+$('keep').addEventListener('change',()=>{fitB();shrunk=limit();calc()});$('qty').addEventListener('input',calc);
 syncThk();drawGrid();
 const h=decodeURIComponent(location.hash.slice(1));if(!pickCat(h))pickCat(CAT[0][0]);
 addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));if(CAT.some(x=>x[0]===h.toLowerCase())){setMode('cat');pickCat(h)}});
